@@ -15,7 +15,7 @@ interface ApiStatEntry {
   base_stat: number;
   stat: {name: string;};
 }
-
+export const fetchPokemonData = fetchPokemon;
 export function toSlug(value: string): string {
   return value.trim().toLowerCase().replace(/[\s_]+/g, '-');
 }
