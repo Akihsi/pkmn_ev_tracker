@@ -1,4 +1,3 @@
-import React from 'react';
 import { PlusIcon, RefreshCwIcon, AlertCircleIcon, XIcon } from 'lucide-react';
 import { PokemonCard } from '../components/PokemonCard';
 import { useParty } from '../hooks/useParty';
@@ -48,12 +47,7 @@ export function Tracker() {
             <AlertCircleIcon className="h-4 w-4 shrink-0" />
             <span>{error}</span>
           </div>
-          <button
-            type="button"
-            onClick={clearError}
-            className="rounded p-1 hover:bg-red-500/20"
-            aria-label="Dismiss error"
-          >
+          <button type="button" onClick={clearError} className="rounded p-1 hover:bg-red-500/20" aria-label="Dismiss error">
             <XIcon className="h-3.5 w-3.5" />
           </button>
         </div>
@@ -67,13 +61,8 @@ export function Tracker() {
             {party.length} tracked · {trained} fully invested · {spentTotal} EVs logged this session
           </p>
         </div>
-        <button
-          type="button"
-          onClick={addCard}
-          className="flex items-center gap-1.5 rounded bg-accent px-3 py-1.5 text-xs font-semibold text-canvas transition-colors duration-150 ease-snap hover:bg-accent/85"
-        >
-          <PlusIcon className="h-3.5 w-3.5" aria-hidden="true" />
-          Add Pokémon
+        <button type="button" onClick={addCard} className="flex items-center gap-1.5 rounded bg-accent px-3 py-1.5 text-xs font-semibold text-canvas transition-colors duration-150 ease-snap hover:bg-accent/85">
+          <PlusIcon className="h-3.5 w-3.5" aria-hidden="true"/>Add Pokémon
         </button>
       </div>
 
@@ -84,11 +73,7 @@ export function Tracker() {
           <p className="mx-auto mt-1 max-w-sm text-xs text-muted">
             Add a card to start logging EV yields against the 510 total and 252 per-stat caps.
           </p>
-          <button
-            type="button"
-            onClick={addCard}
-            className="mt-4 rounded bg-accent px-3 py-1.5 text-xs font-semibold text-canvas transition-colors duration-150 ease-snap hover:bg-accent/85"
-          >
+          <button type="button" onClick={addCard} className="mt-4 rounded bg-accent px-3 py-1.5 text-xs font-semibold text-canvas transition-colors duration-150 ease-snap hover:bg-accent/85">
             Add Pokémon
           </button>
         </div>

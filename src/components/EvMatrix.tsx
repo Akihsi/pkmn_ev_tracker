@@ -1,4 +1,3 @@
-import React from 'react';
 import { MAX_STAT_EVS, STATS } from '../data/stats';
 import { getNature } from '../data/natures';
 import { effectiveGain } from '../utils/ev';

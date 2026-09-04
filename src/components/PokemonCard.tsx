@@ -1,4 +1,3 @@
-import React from 'react';
 import { AlertCircleIcon, RotateCcwIcon, Trash2Icon, Undo2Icon } from 'lucide-react';
 import { PokemonSearch } from './PokemonSearch';
 import { NatureSelect } from './NatureSelect';

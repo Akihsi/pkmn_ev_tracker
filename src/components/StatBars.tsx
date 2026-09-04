@@ -1,4 +1,3 @@
-import React from 'react';
 import { STATS } from '../data/stats';
 import { getNature } from '../data/natures';
 import { computeStat, natureMultiplier, statCeiling } from '../utils/stats';

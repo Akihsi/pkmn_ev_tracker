@@ -1,4 +1,3 @@
-import React from 'react';
 import { ExternalLinkIcon } from 'lucide-react';
 
 const NUZLOCKE_URL = 'https://nuzlocke-redux.vercel.app/game';
@@ -10,8 +9,7 @@ export function NuzlockeGuide() {
         <div>
           <h1 className="text-xl font-semibold tracking-tight text-ink">Nuzlocke Redux</h1>
           <p className="mt-0.5 text-xs text-muted">
-            Run tracker embedded alongside your EV board. If it does not load, the site blocks
-            embedding — open it in a new tab.
+            Run tracker embedded alongside your EV board. If it does not load, the site blocks embedding — open it in a new tab.
           </p>
         </div>
         <a
@@ -19,7 +17,6 @@ export function NuzlockeGuide() {
           target="_blank"
           rel="noreferrer"
           className="flex items-center gap-1.5 rounded border border-line px-3 py-1.5 text-xs font-medium text-ink transition-colors duration-150 ease-snap hover:border-accent hover:text-accent">
-          
           Open in new tab
           <ExternalLinkIcon className="h-3.5 w-3.5" aria-hidden="true" />
         </a>
@@ -30,7 +27,6 @@ export function NuzlockeGuide() {
           src={NUZLOCKE_URL}
           title="Nuzlocke Redux game tracker"
           className="h-full w-full border-0" />
-        
       </div>
     </main>);
 

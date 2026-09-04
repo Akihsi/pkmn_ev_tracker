@@ -3,14 +3,7 @@ import { useState, useEffect, useCallback } from 'react';
 import type { PokemonCardState, StatKey } from '../types/pokemon';
 import { fetchPokemon as fetchPokemonData } from '../utils/pokeapi';
 import { supabase } from '../lib/supabase';
-import {
-  getOrCreateUserParty,
-  createPartyCard,
-  updatePartyCard,
-  deletePartyCard,
-  pushEvHistory,
-  popEvHistory,
-} from '../services/partyService';
+import { getOrCreateUserParty, createPartyCard, updatePartyCard, deletePartyCard, pushEvHistory, popEvHistory } from '../services/partyService';
 
 export function useParty() {
   const [partyId, setPartyId] = useState<string | null>(null);
@@ -31,21 +24,15 @@ export function useParty() {
       setParty(cards);
     } catch (err: any) {
       setError(err.message || 'Error loading party data.');
-    } finally {
-      setLoading(false);
-    }
+    } finally { setLoading(false); }
   }, []);
 
   useEffect(() => {
     loadParty();
-
     // Re-fetch party automatically upon login/logout
     const { data: authListener } = supabase.auth.onAuthStateChange((event) => {
-      if (event === 'SIGNED_IN' || event === 'SIGNED_OUT') {
-        loadParty();
-      }
+      if (event === 'SIGNED_IN' || event === 'SIGNED_OUT') { loadParty(); }
     });
-
     return () => {
       authListener.subscription.unsubscribe();
     };
@@ -91,13 +78,14 @@ export function useParty() {
       setParty((prev) =>
         prev.map((c) =>
           c.id === cardId
-            ? {
-                ...c,
-                name: data.name,
-                spriteUrl: data.spriteUrl || undefined,
-                baseStats: data.baseStats,
-                status: 'ready',
-              }
+            ? ({
+              ...c,
+              name: data.name,
+              spriteUrl: data.spriteUrl || undefined,
+              baseStats: data.baseStats,
+              status: 'ready',
+              error: null,
+            } as PokemonCardState)
             : c
         )
       );
@@ -157,22 +145,23 @@ export function useParty() {
   };
 
   // Toggle Item
-  const toggleItem = async (cardId: string, item: 'power_item' | 'macho_brace') => {
+  const toggleItem = async (cardId: string, item: 'powerItem' | 'machoBrace') => {
     const card = party.find((c) => c.id === cardId);
     if (!card) return;
 
-    const updates =
-      item === 'power_item'
-        ? { powerItem: !card.powerItem }
-        : { machoBrace: !card.machoBrace };
-
-    const dbPayload =
-      item === 'power_item'
-        ? { power_item: !card.powerItem }
-        : { macho_brace: !card.machoBrace };
-
+    const isPowerItem = item === 'powerItem';
+    const nextVal = isPowerItem ? !card.powerItem : !card.machoBrace;
+    const updates = isPowerItem
+      ? { powerItem: nextVal }
+      : { machoBrace: nextVal };
+    const dbPayload = isPowerItem
+      ? { power_item: nextVal }
+      : { macho_brace: nextVal };
+    // Optimistic UI state update
     setParty((prev) =>
-      prev.map((c) => (c.id === cardId ? { ...c, ...updates } : c))
+      prev.map((c) =>
+        c.id === cardId ? ({ ...c, ...updates } as PokemonCardState) : c
+      )
     );
 
     setSavingCardId(cardId);
@@ -191,11 +180,18 @@ export function useParty() {
     newEvs: Record<string, number>,
     previousEvs: Record<string, number>
   ) => {
-    const updatedHistory = [...(party.find((c) => c.id === cardId)?.history || []), previousEvs];
+    const targetCard = party.find((c) => c.id === cardId);
+    const updatedHistory = [...(targetCard?.history || []), previousEvs];
 
     setParty((prev) =>
       prev.map((c) =>
-        c.id === cardId ? { ...c, evs: newEvs as any, history: updatedHistory } : c
+        c.id === cardId
+          ? ({
+            ...c,
+            evs: newEvs,
+            history: updatedHistory,
+          } as PokemonCardState)
+          : c
       )
     );
 

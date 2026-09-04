@@ -1,4 +1,3 @@
-import React from 'react';
 import { ChevronDownIcon } from 'lucide-react';
 import { NATURES, getNature } from '../data/natures';
 import { STATS } from '../data/stats';

@@ -34,9 +34,7 @@ export interface PartyCardRow {
   updated_at: string;
 }
 
-/**
- * Loads historical EV records when populating initial party cards.
- */
+// Loads historical EV records when populating initial party cards. */
 export async function fetchCardHistory(
   cardId: string
 ): Promise<Record<string, number>[]> {
@@ -53,9 +51,7 @@ export async function fetchCardHistory(
   return data.map((row) => row.evs as Record<string, number>);
 }
 
-/**
- * Fetches the active party for the current user, or returns default local state for guests.
- */
+// Fetches the active party for the current user, or returns default local state for guests.
 export async function getOrCreateUserParty(): Promise<{ party: Party | null; cards: PokemonCardState[] }> {
   // 1. Get current authenticated user
   const {
@@ -151,7 +147,7 @@ export async function getOrCreateUserParty(): Promise<{ party: Party | null; car
         id: row.id,
         name: row.pokemon_name,
         spriteUrl: row.sprite_url ?? undefined,
-        baseStats: row.base_stats ?? undefined,
+        baseStats: (row.base_stats as unknown as PokemonCardState['baseStats']) ?? undefined,
         level: row.level,
         nature: row.nature,
         powerItem: row.power_item,
@@ -167,9 +163,7 @@ export async function getOrCreateUserParty(): Promise<{ party: Party | null; car
   return { party, cards };
 }
 
-/**
- * Creates a single new Pokémon card (Supabase row or local state).
- */
+// Creates a single new Pokémon card (Supabase row or local state).
 export async function createPartyCard(
   partyId: string | null,
   sortOrder: number
