@@ -3,7 +3,14 @@ import { useState, useEffect, useCallback } from 'react';
 import type { PokemonCardState, StatKey } from '../types/pokemon';
 import { fetchPokemon as fetchPokemonData } from '../utils/pokeapi';
 import { supabase } from '../lib/supabase';
-import { getOrCreateUserParty, createPartyCard, updatePartyCard, deletePartyCard, pushEvHistory, popEvHistory } from '../services/partyService';
+import {
+  getOrCreateUserParty,
+  createPartyCard,
+  updatePartyCard,
+  deletePartyCard,
+  pushEvHistory,
+  popEvHistory,
+} from '../services/partyService';
 
 export function useParty() {
   const [partyId, setPartyId] = useState<string | null>(null);
@@ -15,23 +22,29 @@ export function useParty() {
   const clearError = () => setError(null);
 
   // Initial fetch from Supabase or guest local state
-  const loadParty = useCallback(async () => {
+  const loadParty = useCallback(async (showSpinner = true) => {
     try {
-      setLoading(true);
+      if (showSpinner) setLoading(true); // Only trigger full-page loading spinner when explicitly requested
       setError(null);
       const { party: activeParty, cards } = await getOrCreateUserParty();
       setPartyId(activeParty ? activeParty.id : null);
       setParty(cards);
-    } catch (err: any) {
-      setError(err.message || 'Error loading party data.');
-    } finally { setLoading(false); }
+    } catch (err: unknown) {
+      const message = err instanceof Error ? err.message : 'Error loading party data.';
+      setError(message);
+    } finally {
+      if (showSpinner) setLoading(false);
+    }
   }, []);
 
   useEffect(() => {
-    loadParty();
-    // Re-fetch party automatically upon login/logout
+    // Initial load shows the spinner
+    loadParty(true);
+    // Background auth/token/tab changes re-fetch silently without showing the full page loader
     const { data: authListener } = supabase.auth.onAuthStateChange((event) => {
-      if (event === 'SIGNED_IN' || event === 'SIGNED_OUT') { loadParty(); }
+      if (event === 'SIGNED_IN' || event === 'SIGNED_OUT') {
+        loadParty(false); // Silent background fetch
+      }
     });
     return () => {
       authListener.subscription.unsubscribe();
@@ -42,29 +55,32 @@ export function useParty() {
   const addCard = async () => {
     try {
       clearError();
-      const newCard = await createPartyCard(partyId, party.length);
+      const newCard = await createPartyCard(partyId);
       setParty((prev) => [...prev, newCard]);
-    } catch (err: any) {
-      setError(err.message || 'Failed to add a new card.');
+    } catch (err: unknown) {
+      const message = err instanceof Error ? err.message : 'Failed to add a new card.';
+      setError(message);
     }
   };
 
-  // Remove Card
+  // Remove Card (with Rollback)
   const removeCard = async (cardId: string) => {
     const previousParty = [...party];
     setParty((prev) => prev.filter((card) => card.id !== cardId));
 
     try {
       await deletePartyCard(cardId);
-    } catch (err: any) {
-      setError(err.message || 'Failed to delete card.');
-      setParty(previousParty);
+    } catch (err: unknown) {
+      const message = err instanceof Error ? err.message : 'Failed to delete card.';
+      setError(message);
+      setParty(previousParty); // Rollback on failure
     }
   };
 
   // Select Pokémon
   const selectPokemon = async (cardId: string, slug: string) => {
     if (!slug) return;
+    const previousParty = [...party];
 
     setParty((prev) =>
       prev.map((c) =>
@@ -79,13 +95,13 @@ export function useParty() {
         prev.map((c) =>
           c.id === cardId
             ? ({
-              ...c,
-              name: data.name,
-              spriteUrl: data.spriteUrl || undefined,
-              baseStats: data.baseStats,
-              status: 'ready',
-              error: null,
-            } as PokemonCardState)
+                ...c,
+                name: data.name,
+                spriteUrl: data.spriteUrl || undefined,
+                baseStats: data.baseStats,
+                status: 'ready',
+                error: null,
+              } as PokemonCardState)
             : c
         )
       );
@@ -96,22 +112,18 @@ export function useParty() {
         sprite_url: data.spriteUrl,
         base_stats: data.baseStats,
       });
-    } catch (err: any) {
-      setParty((prev) =>
-        prev.map((c) =>
-          c.id === cardId
-            ? { ...c, status: 'error', error: 'Failed to fetch Pokémon stats.' }
-            : c
-        )
-      );
-      setError('Could not save data for ' + slug);
+    } catch (err: unknown) {
+      setParty(previousParty); // Rollback on failure
+      const message = err instanceof Error ? err.message : 'Could not save data for ' + slug;
+      setError(message);
     } finally {
       setSavingCardId(null);
     }
   };
 
-  // Set Level
+  // Set Level (with Rollback)
   const setLevel = async (cardId: string, level: number) => {
+    const previousParty = [...party];
     const clampedLevel = Math.max(1, Math.min(100, level));
 
     setParty((prev) =>
@@ -121,15 +133,19 @@ export function useParty() {
     setSavingCardId(cardId);
     try {
       await updatePartyCard(cardId, { level: clampedLevel });
-    } catch (err: any) {
-      setError('Failed to update level: ' + err.message);
+    } catch (err: unknown) {
+      const message = err instanceof Error ? err.message : 'Failed to update level';
+      setError('Failed to update level: ' + message);
+      setParty(previousParty); // Rollback on failure
     } finally {
       setSavingCardId(null);
     }
   };
 
-  // Set Nature
+  // Set Nature (with Rollback)
   const setNature = async (cardId: string, nature: string) => {
+    const previousParty = [...party];
+
     setParty((prev) =>
       prev.map((c) => (c.id === cardId ? { ...c, nature } : c))
     );
@@ -137,27 +153,26 @@ export function useParty() {
     setSavingCardId(cardId);
     try {
       await updatePartyCard(cardId, { nature });
-    } catch (err: any) {
-      setError('Failed to update nature: ' + err.message);
+    } catch (err: unknown) {
+      const message = err instanceof Error ? err.message : 'Failed to update nature';
+      setError('Failed to update nature: ' + message);
+      setParty(previousParty); // Rollback on failure
     } finally {
       setSavingCardId(null);
     }
   };
 
-  // Toggle Item
+  // Toggle Item (with Rollback)
   const toggleItem = async (cardId: string, item: 'powerItem' | 'machoBrace') => {
+    const previousParty = [...party];
     const card = party.find((c) => c.id === cardId);
     if (!card) return;
 
     const isPowerItem = item === 'powerItem';
     const nextVal = isPowerItem ? !card.powerItem : !card.machoBrace;
-    const updates = isPowerItem
-      ? { powerItem: nextVal }
-      : { machoBrace: nextVal };
-    const dbPayload = isPowerItem
-      ? { power_item: nextVal }
-      : { macho_brace: nextVal };
-    // Optimistic UI state update
+    const updates = isPowerItem ? { powerItem: nextVal } : { machoBrace: nextVal };
+    const dbPayload = isPowerItem ? { power_item: nextVal } : { macho_brace: nextVal };
+
     setParty((prev) =>
       prev.map((c) =>
         c.id === cardId ? ({ ...c, ...updates } as PokemonCardState) : c
@@ -167,19 +182,22 @@ export function useParty() {
     setSavingCardId(cardId);
     try {
       await updatePartyCard(cardId, dbPayload);
-    } catch (err: any) {
-      setError('Failed to update item: ' + err.message);
+    } catch (err: unknown) {
+      const message = err instanceof Error ? err.message : 'Failed to update item';
+      setError('Failed to update item: ' + message);
+      setParty(previousParty); // Rollback on failure
     } finally {
       setSavingCardId(null);
     }
   };
 
-  // Helper for updating EVs and recording history
+  // Helper for updating EVs and recording history (with Rollback)
   const updateEvsAndRecordHistory = async (
     cardId: string,
     newEvs: Record<string, number>,
     previousEvs: Record<string, number>
   ) => {
+    const previousParty = [...party];
     const targetCard = party.find((c) => c.id === cardId);
     const updatedHistory = [...(targetCard?.history || []), previousEvs];
 
@@ -187,10 +205,10 @@ export function useParty() {
       prev.map((c) =>
         c.id === cardId
           ? ({
-            ...c,
-            evs: newEvs,
-            history: updatedHistory,
-          } as PokemonCardState)
+              ...c,
+              evs: newEvs,
+              history: updatedHistory,
+            } as PokemonCardState)
           : c
       )
     );
@@ -199,8 +217,10 @@ export function useParty() {
     try {
       await updatePartyCard(cardId, { evs: newEvs });
       await pushEvHistory(cardId, previousEvs);
-    } catch (err: any) {
-      setError('Failed to save EVs: ' + err.message);
+    } catch (err: unknown) {
+      const message = err instanceof Error ? err.message : 'Failed to save EVs';
+      setError('Failed to save EVs: ' + message);
+      setParty(previousParty); // Rollback on failure
     } finally {
       setSavingCardId(null);
     }
@@ -222,18 +242,25 @@ export function useParty() {
     await updateEvsAndRecordHistory(cardId, updatedEvs, card.evs);
   };
 
-  // Direct EV Write
+  // Direct EV Write with Total Cap Protection
   const writeEv = async (cardId: string, stat: StatKey, value: number) => {
     const card = party.find((c) => c.id === cardId);
     if (!card) return;
-
-    const clampedVal = Math.max(0, Math.min(252, value));
+    // Calculate current sum of ALL OTHER stats (excluding the stat being edited)
+    const otherStatsTotal = Object.entries(card.evs).reduce((sum, [key, val]) => {
+      return key === stat ? sum : sum + (val || 0);
+    }, 0);
+    // Maximum allowed EVs for this stat without exceeding the 510 total budget or 252 stat cap
+    const maxAllowedForStat = Math.min(252, Math.max(0, 510 - otherStatsTotal));
+    // Clamp entered value between 0 and maxAllowedForStat
+    const clampedVal = Math.max(0, Math.min(maxAllowedForStat, Number(value) || 0));
     const updatedEvs = { ...card.evs, [stat]: clampedVal };
     await updateEvsAndRecordHistory(cardId, updatedEvs, card.evs);
   };
 
-  // Persistent Undo Handler
+  // Persistent Undo Handler (with Rollback)
   const undo = async (cardId: string) => {
+    const previousParty = [...party];
     const card = party.find((c) => c.id === cardId);
     if (!card) return;
 
@@ -248,7 +275,7 @@ export function useParty() {
 
         setParty((prev) =>
           prev.map((c) =>
-            c.id === cardId ? { ...c, evs: localPrevious as any, history: newHistory } : c
+            c.id === cardId ? ({ ...c, evs: localPrevious, history: newHistory } as PokemonCardState) : c
           )
         );
         await updatePartyCard(cardId, { evs: localPrevious });
@@ -259,13 +286,15 @@ export function useParty() {
 
       setParty((prev) =>
         prev.map((c) =>
-          c.id === cardId ? { ...c, evs: previousEvs as any, history: updatedHistory } : c
+          c.id === cardId ? ({ ...c, evs: previousEvs, history: updatedHistory } as PokemonCardState) : c
         )
       );
 
       await updatePartyCard(cardId, { evs: previousEvs });
-    } catch (err: any) {
-      setError('Failed to perform undo: ' + err.message);
+    } catch (err: unknown) {
+      const message = err instanceof Error ? err.message : 'Failed to perform undo';
+      setError('Failed to perform undo: ' + message);
+      setParty(previousParty); // Rollback on failure
     } finally {
       setSavingCardId(null);
     }

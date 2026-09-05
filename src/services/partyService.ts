@@ -1,6 +1,6 @@
 // src/services/partyService.ts
 import { supabase } from '../lib/supabase';
-import type { PokemonCardState } from '../types/pokemon';
+import type { PokemonCardState, StatMap } from '../types/pokemon';
 import { migrateLocalStorageToSupabase } from '../utils/migrateLocalStorage';
 
 export interface Party {
@@ -16,28 +16,21 @@ export interface PartyCardRow {
   party_id: string;
   pokemon_name: string;
   sprite_url: string | null;
-  base_stats: Record<string, number> | null;
+  base_stats: StatMap | null;
   level: number;
   nature: string;
   power_item: boolean;
   macho_brace: boolean;
-  evs: {
-    hp: number;
-    atk: number;
-    def: number;
-    spatk: number;
-    spdef: number;
-    spd: number;
-  };
+  evs: StatMap;
   sort_order: number;
   created_at: string;
   updated_at: string;
 }
 
-// Loads historical EV records when populating initial party cards. */
+// Loads historical EV records when populating initial party cards.
 export async function fetchCardHistory(
   cardId: string
-): Promise<Record<string, number>[]> {
+): Promise<StatMap[]> {
   // Local/guest cards do not exist in Supabase
   if (cardId.startsWith('local-')) return [];
 
@@ -47,8 +40,12 @@ export async function fetchCardHistory(
     .eq('card_id', cardId)
     .order('created_at', { ascending: true });
 
-  if (error || !data) return [];
-  return data.map((row) => row.evs as Record<string, number>);
+  if (error) {
+    console.error('Failed to fetch EV history:', error);
+    throw new Error(`History fetch failed: ${error.message}`);
+  }
+
+  return data ? data.map((row) => row.evs as StatMap) : [];
 }
 
 // Fetches the active party for the current user, or returns default local state for guests.
@@ -63,6 +60,8 @@ export async function getOrCreateUserParty(): Promise<{ party: Party | null; car
     const defaultCards: PokemonCardState[] = Array.from({ length: 3 }, (_, index) => ({
       id: `local-${index}-${Date.now()}`,
       name: '',
+      spriteUrl: null,
+      baseStats: null,
       level: 50,
       nature: 'Hardy',
       powerItem: false,
@@ -135,7 +134,8 @@ export async function getOrCreateUserParty(): Promise<{ party: Party | null; car
     .from('party_cards')
     .select('*')
     .eq('party_id', party.id)
-    .order('sort_order', { ascending: true });
+    .order('sort_order', { ascending: true })
+    .order('created_at', { ascending: true });
 
   if (fetchCardsError) throw fetchCardsError;
 
@@ -146,8 +146,8 @@ export async function getOrCreateUserParty(): Promise<{ party: Party | null; car
       return {
         id: row.id,
         name: row.pokemon_name,
-        spriteUrl: row.sprite_url ?? undefined,
-        baseStats: (row.base_stats as unknown as PokemonCardState['baseStats']) ?? undefined,
+        spriteUrl: row.sprite_url,
+        baseStats: row.base_stats,
         level: row.level,
         nature: row.nature,
         powerItem: row.power_item,
@@ -166,13 +166,15 @@ export async function getOrCreateUserParty(): Promise<{ party: Party | null; car
 // Creates a single new Pokémon card (Supabase row or local state).
 export async function createPartyCard(
   partyId: string | null,
-  sortOrder: number
+  sortOrder?: number
 ): Promise<PokemonCardState> {
   // If guest/unauthenticated mode, return local card state
   if (!partyId) {
     return {
       id: `local-${Date.now()}-${Math.random().toString(36).substring(2, 7)}`,
       name: '',
+      spriteUrl: null,
+      baseStats: null,
       level: 50,
       nature: 'Hardy',
       powerItem: false,
@@ -182,6 +184,20 @@ export async function createPartyCard(
       status: 'empty',
       error: null,
     };
+  }
+
+  // Determine next sort_order index if not provided
+  let nextSortOrder = sortOrder;
+  if (nextSortOrder === undefined) {
+    const { data: highestCard } = await supabase
+      .from('party_cards')
+      .select('sort_order')
+      .eq('party_id', partyId)
+      .order('sort_order', { ascending: false })
+      .limit(1)
+      .maybeSingle();
+
+    nextSortOrder = highestCard ? highestCard.sort_order + 1 : 0;
   }
 
   const { data, error } = await supabase
@@ -196,7 +212,7 @@ export async function createPartyCard(
       power_item: false,
       macho_brace: false,
       evs: { hp: 0, atk: 0, def: 0, spatk: 0, spdef: 0, spd: 0 },
-      sort_order: sortOrder,
+      sort_order: nextSortOrder,
     })
     .select()
     .single();
@@ -207,8 +223,8 @@ export async function createPartyCard(
   return {
     id: row.id,
     name: row.pokemon_name,
-    spriteUrl: row.sprite_url ?? undefined,
-    baseStats: row.base_stats ?? undefined,
+    spriteUrl: row.sprite_url,
+    baseStats: row.base_stats,
     level: row.level,
     nature: row.nature,
     powerItem: row.power_item,
@@ -234,6 +250,7 @@ export async function updatePartyCard(
     power_item?: boolean;
     macho_brace?: boolean;
     evs?: Record<string, number>;
+    sort_order?: number;
   }
 ): Promise<void> {
   if (cardId.startsWith('local-')) return;
@@ -284,7 +301,8 @@ export async function pushEvHistory(
   });
 
   if (error) {
-    console.warn('Failed to persist EV history snapshot:', error.message);
+    console.error('Failed to persist EV history snapshot:', error);
+    throw new Error(`Failed to record history: ${error.message}`);
   }
 }
 
@@ -303,7 +321,11 @@ export async function popEvHistory(
     .order('created_at', { ascending: false })
     .limit(1);
 
-  if (fetchError || !historyEntries || historyEntries.length === 0) {
+  if (fetchError) {
+    throw new Error(`Failed to query history: ${fetchError.message}`);
+  }
+
+  if (!historyEntries || historyEntries.length === 0) {
     return null;
   }
 
@@ -315,7 +337,7 @@ export async function popEvHistory(
     .eq('id', latestEntry.id);
 
   if (deleteError) {
-    console.warn('Failed to delete popped EV history row:', deleteError.message);
+    throw new Error(`Failed to pop history entry: ${deleteError.message}`);
   }
 
   return latestEntry.evs as Record<string, number>;

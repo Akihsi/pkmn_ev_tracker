@@ -1,8 +1,8 @@
-import React, { useEffect, useState } from 'react';
+// src/App.tsx
+import { useEffect, useState } from 'react';
 import { BrowserRouter, Route, Routes } from 'react-router-dom';
 import { AppHeader } from './components/AppHeader';
 import { Tracker } from './pages/Tracker';
-import { NuzlockeGuide } from './pages/NuzlockeGuide';
 import type { Session } from '@supabase/supabase-js';
 import { supabase } from './lib/supabase';
 
@@ -11,21 +11,33 @@ export function App() {
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
-    // 1. Fetch initial auth session when app loads
-    supabase.auth.getSession().then(({ data: { session } }) => {
-      setSession(session);
-      setLoading(false);
-    });
+    let isMounted = true;
 
-    // 2. Listen for auth changes (sign in, sign out, token refreshes)
-    const { data: { subscription } } = supabase.auth.onAuthStateChange(
-      (_event, session) => {
+    supabase.auth
+      .getSession()
+      .then(({ data: { session } }) => {
+        if (isMounted) setSession(session);
+      })
+      .catch((err) => {
+        console.error('Failed to retrieve initial auth session:', err);
+      })
+      .finally(() => {
+        if (isMounted) setLoading(false);
+      });
+
+    const {
+      data: { subscription },
+    } = supabase.auth.onAuthStateChange((_event, session) => {
+      if (isMounted) {
         setSession(session);
         setLoading(false);
       }
-    );
+    });
 
-    return () => subscription.unsubscribe();
+    return () => {
+      isMounted = false;
+      subscription.unsubscribe();
+    };
   }, []);
 
   if (loading) {
@@ -41,11 +53,30 @@ export function App() {
       <div className="min-h-full w-full bg-canvas font-sans text-ink">
         <AppHeader session={session} />
         <Routes>
-          <Route path="/" element={<Tracker session={session} />} />
-          <Route path="/nuzlocke" element={<NuzlockeGuide />} />
-          <Route path="*" element={<Tracker session={session} />} />
+          <Route path="/" element={<Tracker />} />
+          {/* External Redirect for /nuzlocke */}
+          <Route
+            path="/nuzlocke"
+            element={
+              <ExternalRedirect url="https://nuzlocke.netlify.app" />
+            }
+          />
+          <Route path="*" element={<Tracker />} />
         </Routes>
       </div>
     </BrowserRouter>
+  );
+}
+
+// Helper component for clean external redirection
+function ExternalRedirect({ url }: { url: string }) {
+  useEffect(() => {
+    window.location.href = url;
+  }, [url]);
+
+  return (
+    <div className="flex min-h-[400px] items-center justify-center text-sm text-slate-400">
+      Redirecting to Nuzlocke guide...
+    </div>
   );
 }
